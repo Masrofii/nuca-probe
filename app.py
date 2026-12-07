@@ -45,10 +45,33 @@ def via_curl(zid):
     except Exception as e:
         return {'method': 'curl', 'ok': False, 'error': f'{type(e).__name__}: {e}'}
 
+
+def do_scrape(zid):
+    import nuca_app, time as _t
+    t0 = _t.time()
+    try:
+        rows, meta, fixed, warned, complete = nuca_app.scrape_zone(
+            'https://lands.nuca.gov.eg/ar/ViewZone.aspx?ID=' + zid)
+        return {'zone': zid, 'ok': True, 'rows': len(rows), 'complete': complete,
+                'fixed': fixed, 'warned': warned,
+                'prebooked': sum(r['prebooked'] for r in rows),
+                'first': rows[0] if rows else None, 'last': rows[-1] if rows else None,
+                'ms': int((_t.time() - t0) * 1000)}
+    except Exception as e:
+        return {'zone': zid, 'ok': False, 'error': f'{type(e).__name__}: {e}',
+                'ms': int((_t.time() - t0) * 1000)}
+
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
-        if u.path == '/zone':
+        if u.path == '/scrape':
+            q = parse_qs(u.query)
+            zid = (q.get('id') or ['4811'])[0]
+            body = json.dumps(do_scrape(zid)).encode()
+            self.send_response(200); self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(body))); self.end_headers()
+            self.wfile.write(body)
+        elif u.path == '/zone':
             q = parse_qs(u.query)
             zid = (q.get('id') or ['3611'])[0]
             via = (q.get('via') or ['urllib'])[0]
